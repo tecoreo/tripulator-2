@@ -10,6 +10,6 @@ export const FRAG = shaderSource(`
     d = abs(d) + 0.004;
     d = 0.02 / d;
     vec3 col = palette(length(uv0) + i * 0.4 + uTime * uSpeed, uHue);
-    finalColor += col * d;
+    finalColor += col * d * uGlow;
   }
 `);

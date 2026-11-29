@@ -12,7 +12,7 @@ export const FRAG = shaderSource(`
     d = abs(sin(d * 9.0 + uTime * uSpeed) * sin(ang * 6.0 + i + uTime * uSpeed));
     d = 0.02 / (d + 0.02);
     vec3 col = palette(length(uv0) + i * 0.45 + uTime * uSpeed, uHue);
-    finalColor += col * d * (0.35 + 0.15 * i);
+    finalColor += col * d * (0.35 + 0.15 * i) * uGlow;
   }
-  finalColor += palette(uHue + uTime * uSpeed * 0.1, uHue) * exp(-length(uv0) * 3.0);
+  finalColor += palette(uHue + uTime * uSpeed * 0.1, uHue) * exp(-length(uv0) * 3.0) * uGlow;
 `);

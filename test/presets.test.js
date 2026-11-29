@@ -61,12 +61,15 @@ test('shader sources use the shared palette and the locked technique caps', () =
   assert.match(mandala, /const float MAX_I = 6\.0/);
   assert.match(mandala, /fract\(uv \* uScale\) - 0\.5/);
   assert.match(mandala, /0\.02 \/ d/);
+  assert.match(mandala, /col \* d \* uGlow/);
   assert.match(fractal, /const float MAX_I = 12\.0/);
   assert.match(fractal, /uv = abs\(uv\)/);
   assert.match(fractal, /uv\.xy = uv\.yx/);
   assert.match(fractal, /pow\(0\.01 \/ d, uGlow\)/);
   assert.match(kaleido, /const float MAX_I = 8\.0/);
   assert.match(kaleido, /atan\(uv\.y, uv\.x\)/);
+  assert.match(kaleido, /sin\(d \* 9\.0 \+ uTime \* uSpeed\) \* sin\(ang \* 6\.0/);
+  assert.match(kaleido, /exp\(-length\(uv0\) \* 3\.0\) \* uGlow/);
   assert.match(tunnel, /1\.0 \/ \(r \+ 0\.001\)/);
   assert.match(organic, /const float MAX_I = 8\.0/);
   assert.match(organic, /exp\(-length\(uv0\)\)/);
