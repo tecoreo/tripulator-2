@@ -5,15 +5,13 @@ cd /d "%~dp0"
 set "PORT=8080"
 set "URL=http://127.0.0.1:%PORT%/"
 
-if exist "dist\index.html" (
-  set "ROOT=%~dp0dist"
-) else if exist "index.html" (
-  set "ROOT=%~dp0."
-) else (
-  echo Tripulator-2 has no page to serve yet.
-  echo Expected dist\index.html or index.html in this folder.
+if not exist "dist\index.html" (
+  echo dist\index.html is missing.
+  echo Build the lab first. This script serves dist\ only and does not run Vite.
   exit /b 1
 )
+
+set "ROOT=%~dp0dist"
 
 powershell -NoProfile -Command "try { $c = New-Object System.Net.Sockets.TcpClient; $c.Connect('127.0.0.1', %PORT%); $c.Close(); exit 0 } catch { exit 1 }"
 if %errorlevel%==0 (
