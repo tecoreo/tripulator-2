@@ -10,7 +10,7 @@ export function createMenu(params, stage, actions) {
   }
   const recordingNote = { message: 'Long High takes want the save dialog.' };
   gui.add(recordingNote, 'message').name('Recording').disable();
-  gui.add(params, 'quality', ['low', 'medium', 'high']).name('Quality');
+  gui.add(params, 'quality', { Low: 'low', Medium: 'medium', High: 'high' }).name('Quality');
   const lookFolder = gui.addFolder('Look');
   let presetFolder = gui.addFolder('Presets');
   let presetControl = null;
