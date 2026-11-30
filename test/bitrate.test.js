@@ -28,6 +28,17 @@ test('bitrate table is 35, 55, and 90 Mbps and that value is encoderOptions.bitr
   }
 });
 
+test('a thrown prefer-hardware probe resolves the next pair', async () => {
+  const choice = await probeEncoderConfig(90_000_000, async (config) => {
+    assert.equal(config.bitrate, 90_000_000);
+    if (config.codec === 'avc1.640034' && config.hardwareAcceleration === 'prefer-hardware') {
+      throw new Error('unsupported');
+    }
+    return config.codec === 'avc1.640034' && config.hardwareAcceleration === 'no-preference';
+  });
+  assert.deepEqual(choice, { codec: 'avc1.640034', hardwareAcceleration: 'no-preference' });
+});
+
 test('codec and hardware probes try the locked order', async () => {
   const seen = [];
   const choice = await probeEncoderConfig(90_000_000, async (config) => {
@@ -61,6 +72,10 @@ test('shipped record and menu modules match the encoder contract', () => {
   assert.match(record, /bitrateMode: 'variable'/);
   assert.ok(record.indexOf('avc1.640034') < record.indexOf('avc1.640033'));
   assert.ok(record.indexOf('prefer-hardware') < record.indexOf('no-preference'));
+  const optionsAt = record.indexOf('function encoderOptionsFor');
+  const estimateAt = record.indexOf('26000000');
+  assert.ok(optionsAt !== -1 && estimateAt !== -1);
+  assert.ok(Math.abs(optionsAt - estimateAt) <= 600);
   assert.match(main, /initOnly:\s*true/);
   assert.match(main, /recordBusy = true/);
   assert.match(main, /KeyR'\) \{\s*randomizeCurrent\(\)/);

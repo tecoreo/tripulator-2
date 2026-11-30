@@ -26,6 +26,9 @@ let store = readStore(localStorage);
 let menuOpen = true;
 let recording = false;
 let recordBusy = false;
+let recordStarting = false;
+let recordStopping = false;
+let recordCancel = false;
 let liveId = 0;
 let simTime = 0;
 let presetSerial = 1;
@@ -73,44 +76,116 @@ function removePreset(name) {
   menu.bindPresets(store[params.mode].map((row) => row.name));
 }
 
+async function releaseUnstarted(recorder) {
+  const cancel = recorder?.encoder?.muxer?.cancel;
+  if (typeof cancel === 'function') {
+    try {
+      await cancel.call(recorder.encoder.muxer);
+    } catch (error) {
+      console.warn('tripulator-2 cancel unstarted muxer', error);
+    }
+  }
+}
+
 async function toggleRecord() {
-  if (recordBusy) return;
+  if (recordStopping) return;
+  if (recordStarting) {
+    recordCancel = true;
+    return;
+  }
   if (recording) {
     recording = false;
     recordBusy = true;
+    recordStopping = true;
+    recordStarting = false;
     menu.setRecording(false);
     return;
   }
+
   recordBusy = true;
-  recording = true;
-  menu.setRecording(true);
-  cancelAnimationFrame(liveId);
-  const started = simTime;
+  recordStarting = true;
+  recordStopping = false;
+  recordCancel = false;
+  let clock = simTime;
+  let loopRan = false;
   try {
+    menu.setRecording(true);
+    cancelAnimationFrame(liveId);
+    clock = simTime;
     const bitrate = bitrateFor(params.quality);
-    const probe = typeof VideoEncoder === 'function'
-      ? await probeEncoderConfig(bitrate, async (config) => {
+    const webCodecs = typeof VideoEncoder === 'function';
+    let probe = null;
+    if (webCodecs) {
+      probe = await probeEncoderConfig(bitrate, async (config) => {
         const result = await VideoEncoder.isConfigSupported(config);
         return Boolean(result.supported);
-      })
-      : null;
-    if (probe) console.info('tripulator-2 encoder', probe.codec, probe.hardwareAcceleration, bitrate);
+      });
+      if (recordCancel) return;
+    }
+    if (recordCancel) return;
+
     let recorder = null;
-    if (canStreamToFile()) {
+    let fileStarted = false;
+    if (canStreamToFile() && webCodecs) {
       try {
         recorder = await createRecorder(session.gl, { quality: params.quality, probe, stream: true });
-        await recorder.start({ initOnly: true });
+        if (recordCancel) {
+          recorder = null;
+        } else {
+          await recorder.start({ initOnly: true });
+          fileStarted = true;
+        }
       } catch (error) {
-        console.warn(error);
+        if (error?.name === 'AbortError') {
+          console.info('tripulator-2 save dialog canceled');
+          recordCancel = true;
+          recorder = null;
+        } else {
+          console.warn(error);
+          await releaseUnstarted(recorder);
+          recorder = null;
+        }
+      }
+      if (recordCancel) {
+        if (fileStarted) await releaseUnstarted(recorder);
+        return;
+      }
+      if (recorder && recorder.encoder?.writableFileStream == null) {
+        console.warn('tripulator-2 file stream missing after start');
+        await releaseUnstarted(recorder);
         recorder = null;
+        if (recordCancel) return;
       }
     }
-    if (!recorder) {
-      recorder = await createRecorder(session.gl, { quality: params.quality, probe, stream: false });
-      await recorder.start({ initOnly: true });
+
+    if (recordCancel) {
+      if (fileStarted && recorder) await releaseUnstarted(recorder);
+      return;
     }
+
+    if (!recorder) {
+      let browserStarted = false;
+      try {
+        recorder = await createRecorder(session.gl, { quality: params.quality, probe, stream: false });
+        if (recordCancel) return;
+        await recorder.start({ initOnly: true });
+        browserStarted = true;
+      } catch (error) {
+        console.error(error);
+        await releaseUnstarted(recorder);
+        return;
+      }
+      if (recordCancel) {
+        if (browserStarted) await releaseUnstarted(recorder);
+        return;
+      }
+    }
+
+    if (probe) console.info('tripulator-2 encoder', probe.codec, probe.hardwareAcceleration, bitrate);
+    recording = true;
+    recordStarting = false;
     recordBusy = false;
-    let clock = started;
+    loopRan = true;
     try {
       await runRecordLoop({
         isRecording: () => recording,
@@ -119,15 +194,19 @@ async function toggleRecord() {
         advance(dt) { clock += dt; },
       });
     } finally {
+      recordStopping = true;
       recordBusy = true;
       await recorder.stop();
     }
-    simTime = clock;
   } catch (error) {
     console.error(error);
   } finally {
+    if (loopRan) simTime = clock;
     recording = false;
+    recordCancel = false;
     recordBusy = false;
+    recordStarting = false;
+    recordStopping = false;
     menu.setRecording(false);
     liveId = requestAnimationFrame(live);
   }
@@ -144,12 +223,13 @@ const menu = createMenu(params, document.querySelector('#menu'), {
 menu.bindPresets(store[params.mode].map((row) => row.name));
 
 function live(now) {
-  if (recording) return;
+  if (recordBusy || recording) return;
   const dt = Math.min(0.05, (now - (live.last || now)) / 1000);
   live.last = now;
   simTime += dt || 0;
   paint(simTime);
-  if (!recording) liveId = requestAnimationFrame(live);
+  if (recordBusy || recording) return;
+  liveId = requestAnimationFrame(live);
 }
 
 window.addEventListener('keydown', (event) => {

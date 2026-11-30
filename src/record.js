@@ -14,6 +14,8 @@ export function bitrateFor(quality) {
 }
 
 export function encoderOptionsFor(quality, { webCodecs, codec, hardwareAcceleration }) {
+  // canvas-record estimateBitRate(1920, 1080, 60, 4, "variable") is 26000000.
+  // It is applied before encoderOptions is spread. A take left on that estimate fails review.
   const bitrate = bitrateFor(quality);
   if (!webCodecs) return { kbps: bitrate / 1000 };
   return {
@@ -28,19 +30,24 @@ export function encoderOptionsFor(quality, { webCodecs, codec, hardwareAccelerat
 export async function probeEncoderConfig(bitrate, isSupported) {
   for (const codec of CODEC_CANDIDATES) {
     for (const hardwareAcceleration of HARDWARE_CANDIDATES) {
-      const supported = await isSupported({
-        codec,
-        width: 1920,
-        height: 1080,
-        bitrate,
-        framerate: FRAME_RATE,
-        bitrateMode: 'variable',
-        latencyMode: 'quality',
-        hardwareAcceleration,
-      });
-      if (supported) return { codec, hardwareAcceleration };
+      try {
+        const supported = await isSupported({
+          codec,
+          width: 1920,
+          height: 1080,
+          bitrate,
+          framerate: FRAME_RATE,
+          bitrateMode: 'variable',
+          latencyMode: 'quality',
+          hardwareAcceleration,
+        });
+        if (supported) return { codec, hardwareAcceleration };
+      } catch (error) {
+        console.warn('tripulator-2 probe failed', codec, hardwareAcceleration, error);
+      }
     }
   }
+  console.warn('tripulator-2 probe exhausted; last attempt keeps the selected bitrate', bitrate);
   return { codec: CODEC_CANDIDATES[0], hardwareAcceleration: HARDWARE_CANDIDATES[1] };
 }
 
